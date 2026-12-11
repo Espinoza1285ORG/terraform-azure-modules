@@ -1,0 +1,16 @@
+terraform {
+  # 1.9+ lets validation rules reference other variables (used by later modules).
+  required_version = ">= 1.9"
+
+  required_providers {
+    azurerm = {
+      source = "hashicorp/azurerm"
+      # Any 4.x release, never 5.0. A module allows a range; the exact
+      # version is locked by the caller (Terragrunt + .terraform.lock.hcl).
+      version = "~> 4.0"
+    }
+  }
+
+  # No provider "azurerm" {} block here on purpose: the caller supplies the
+  # subscription and login settings, which keeps this module environment-neutral.
+}
