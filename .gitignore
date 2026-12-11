@@ -42,3 +42,7 @@ terraform.rc
 # Optional: ignore plan files saved before destroying Terraform configuration
 # Uncomment the line below if you want to ignore planout files.
 # planout
+
+# Module repo: provider versions are locked by the caller (terraform-azure-live),
+# so lock files created by local `terraform init` runs are not committed here.
+.terraform.lock.hcl
