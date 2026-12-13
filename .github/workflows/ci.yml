@@ -1,0 +1,166 @@
+# CI for the Terraform modules: runs on every pull request, on every push to
+# main, and on demand. Needs NO Azure access: tests use the mock provider.
+#
+#                     ┌─► fmt ─────────────────────────────┐
+#   discover ─────────┼─► validate-and-test (one per module)┼─► ci-passed
+#                     ├─► tflint ──────────────────────────┤
+#                     └─► trivy ───────────────────────────┘
+#
+# Actions are pinned to full commit SHAs (a tag can be moved; a SHA cannot).
+# Dependabot (.github/dependabot.yml) proposes updates as pull requests.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# Least privilege: the automatic GITHUB_TOKEN can only read the code.
+permissions:
+  contents: read
+
+# A newer push to the same PR/branch cancels the older, now-outdated run.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TERRAFORM_VERSION: "1.17.3"
+  TFLINT_VERSION: "v0.66.0"
+  TRIVY_VERSION: "v0.77.0"
+  TF_IN_AUTOMATION: "true" # shorter Terraform output, no "next step" hints
+  TF_INPUT: "0"            # never wait for keyboard input
+
+jobs:
+  # 1. Find every module folder, so new modules are checked automatically.
+  discover:
+    name: discover modules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      modules: ${{ steps.list.outputs.modules }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false # don't leave the token on disk
+
+      - id: list
+        name: List module folders as JSON
+        run: |
+          modules=$(find modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "Found: $modules"
+          echo "modules=$modules" >> "$GITHUB_OUTPUT"
+
+  # 2. Formatting, checked once for the whole repo.
+  fmt:
+    name: terraform fmt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false # plain terraform, no output capturing
+
+      - name: terraform fmt -check
+        run: terraform fmt -check -recursive -diff
+
+  # 3. validate + test, one parallel job per module (a "matrix").
+  validate-and-test:
+    name: validate and test (${{ matrix.module }})
+    needs: discover
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # one failing module does not cancel the others
+      matrix:
+        module: ${{ fromJSON(needs.discover.outputs.modules) }}
+    defaults:
+      run:
+        working-directory: modules/${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      - name: terraform init (no backend)
+        run: terraform init -backend=false
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform test (mock provider, no Azure)
+        run: terraform test
+
+  # 4. Linting for all modules in one run.
+  tflint:
+    name: tflint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+        with:
+          tflint_version: ${{ env.TFLINT_VERSION }}
+          github_token: ${{ github.token }} # avoids GitHub API rate limits
+
+      - name: tflint --recursive
+        run: tflint --recursive --format compact
+
+  # 5. Security scan. Shows every finding, but only HIGH/CRITICAL fail the job.
+  #    Documented #trivy:ignore comments in the modules are respected.
+  trivy:
+    name: trivy security scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+
+      - name: Report all findings (informational)
+        run: trivy config --exit-code 0 modules
+
+      - name: Fail on HIGH or CRITICAL findings
+        run: trivy config --severity HIGH,CRITICAL --exit-code 1 modules
+
+  # 6. One stable check name for branch protection to require. if: always()
+  #    makes it run (and fail) even when an earlier job failed or was skipped;
+  #    a skipped required check would otherwise count as passing.
+  ci-passed:
+    name: ci-passed
+    if: always()
+    needs: [discover, fmt, validate-and-test, tflint, trivy]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check that every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Job results: $RESULTS"
+          for r in $RESULTS; do
+            if [ "$r" != "success" ]; then
+              echo "::error::At least one CI job did not succeed ($r)."
+              exit 1
+            fi
+          done
+          echo "All CI jobs succeeded."
