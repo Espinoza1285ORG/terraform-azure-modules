@@ -1,0 +1,14 @@
+# Dependabot checks weekly for new versions of the GitHub Actions used in
+# .github/workflows and opens a pull request to update the pinned SHAs.
+# Those pull requests run through CI like any other change.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci # Conventional Commits, e.g. "ci: bump actions/checkout ..."
+    groups:
+      github-actions: # one combined pull request instead of one per action
+        patterns: ["*"]
