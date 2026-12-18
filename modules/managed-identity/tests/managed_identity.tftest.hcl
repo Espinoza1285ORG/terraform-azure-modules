@@ -162,3 +162,110 @@ run "rejects_long_form_location" {
 
   expect_failures = [var.location]
 }
+
+# ---------------------------------------------------------------------------
+# Federated credentials (sign-in from GitHub Actions without a secret)
+# ---------------------------------------------------------------------------
+
+run "no_federated_credentials_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_federated_identity_credential.this) == 0
+    error_message = "No federated credentials should be created unless asked for."
+  }
+}
+
+run "creates_federated_credentials_with_default_audience" {
+  command = plan
+
+  variables {
+    federated_credentials = {
+      github-dev = {
+        issuer  = "https://token.actions.githubusercontent.com"
+        subject = "repo:my-org/my-repo:environment:dev"
+      }
+    }
+  }
+
+  assert {
+    condition     = azurerm_federated_identity_credential.this["github-dev"].subject == "repo:my-org/my-repo:environment:dev"
+    error_message = "Subject was not passed through."
+  }
+
+  assert {
+    condition     = azurerm_federated_identity_credential.this["github-dev"].issuer == "https://token.actions.githubusercontent.com"
+    error_message = "Issuer was not passed through."
+  }
+
+  assert {
+    condition     = tolist(azurerm_federated_identity_credential.this["github-dev"].audience) == tolist(["api://AzureADTokenExchange"])
+    error_message = "Audience should default to api://AzureADTokenExchange."
+  }
+
+  assert {
+    condition     = tolist(output.federated_credential_names) == tolist(["github-dev"])
+    error_message = "federated_credential_names output is wrong."
+  }
+}
+
+run "rejects_wildcard_subject" {
+  command = plan
+
+  variables {
+    federated_credentials = {
+      github-any = {
+        issuer  = "https://token.actions.githubusercontent.com"
+        subject = "repo:my-org/*"
+      }
+    }
+  }
+
+  expect_failures = [var.federated_credentials]
+}
+
+run "rejects_http_issuer" {
+  command = plan
+
+  variables {
+    federated_credentials = {
+      github-dev = {
+        issuer  = "http://token.actions.githubusercontent.com"
+        subject = "repo:my-org/my-repo:environment:dev"
+      }
+    }
+  }
+
+  expect_failures = [var.federated_credentials]
+}
+
+run "rejects_invalid_credential_name" {
+  command = plan
+
+  variables {
+    federated_credentials = {
+      "gh dev!" = {
+        issuer  = "https://token.actions.githubusercontent.com"
+        subject = "repo:my-org/my-repo:environment:dev"
+      }
+    }
+  }
+
+  expect_failures = [var.federated_credentials]
+}
+
+run "rejects_empty_audiences" {
+  command = plan
+
+  variables {
+    federated_credentials = {
+      github-dev = {
+        issuer    = "https://token.actions.githubusercontent.com"
+        subject   = "repo:my-org/my-repo:environment:dev"
+        audiences = []
+      }
+    }
+  }
+
+  expect_failures = [var.federated_credentials]
+}
