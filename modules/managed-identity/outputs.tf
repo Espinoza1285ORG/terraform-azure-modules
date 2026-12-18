@@ -27,3 +27,8 @@ output "tenant_id" {
   description = "ID of the Entra ID tenant (directory) the identity belongs to."
   value       = azurerm_user_assigned_identity.this.tenant_id
 }
+
+output "federated_credential_names" {
+  description = "Names of the federated credentials created on the identity (empty if none)."
+  value       = sort(keys(azurerm_federated_identity_credential.this))
+}
