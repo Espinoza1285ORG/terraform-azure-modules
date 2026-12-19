@@ -200,13 +200,18 @@ run "node_pool_defaults_are_applied" {
   }
 
   assert {
-    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].auto_scaling_enabled == true
-    error_message = "Autoscaling must be enabled."
+    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].auto_scaling_enabled == false && azurerm_kubernetes_cluster.this.default_node_pool[0].node_count == 1
+    error_message = "The pool should have 1 fixed node and no autoscaler."
   }
 
   assert {
-    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].min_count == 1 && azurerm_kubernetes_cluster.this.default_node_pool[0].max_count == 2
-    error_message = "Autoscaling should default to 1-2 nodes."
+    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].os_disk_type == "Managed"
+    error_message = "OS disk must be Managed."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].only_critical_addons_enabled == false
+    error_message = "By default the pool should accept app pods."
   }
 
   assert {
@@ -574,34 +579,57 @@ run "rejects_os_disk_below_30_gb" {
   expect_failures = [var.os_disk_size_gb]
 }
 
-run "accepts_equal_min_and_max" {
+run "system_only_arm64_pool" {
   command = plan
 
   variables {
-    node_min_count = 2
-    node_max_count = 2
+    node_vm_size                 = "Standard_D2pls_v7"
+    os_disk_size_gb              = 30
+    only_critical_addons_enabled = true
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].only_critical_addons_enabled == true
+    error_message = "only_critical_addons_enabled was not passed through."
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].vm_size == "Standard_D2pls_v7" && azurerm_kubernetes_cluster.this.default_node_pool[0].os_disk_size_gb == 30
+    error_message = "VM size or OS disk size was not passed through."
   }
 }
 
-run "rejects_min_greater_than_max" {
+run "node_count_is_passed_through" {
   command = plan
 
   variables {
-    node_min_count = 3
-    node_max_count = 2
+    node_count = 2
   }
 
-  expect_failures = [var.node_max_count]
+  assert {
+    condition     = azurerm_kubernetes_cluster.this.default_node_pool[0].node_count == 2
+    error_message = "node_count was not passed through."
+  }
 }
 
-run "rejects_zero_min_count" {
+run "rejects_zero_node_count" {
   command = plan
 
   variables {
-    node_min_count = 0
+    node_count = 0
   }
 
-  expect_failures = [var.node_min_count]
+  expect_failures = [var.node_count]
+}
+
+run "rejects_fractional_node_count" {
+  command = plan
+
+  variables {
+    node_count = 1.5
+  }
+
+  expect_failures = [var.node_count]
 }
 
 run "accepts_three_zones" {
