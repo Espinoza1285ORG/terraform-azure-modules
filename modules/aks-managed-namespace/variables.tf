@@ -26,6 +26,16 @@ variable "cluster_id" {
   }
 }
 
+variable "location" {
+  description = "Azure region of the cluster in its short lowercase form, e.g. eastus2. Azure requires it, and it must match the cluster's region."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9]+$", var.location))
+    error_message = "location must be a short lowercase region name such as eastus2."
+  }
+}
+
 variable "labels" {
   description = "Kubernetes labels for the namespace, e.g. Pod Security Standards: { \"pod-security.kubernetes.io/enforce\" = \"restricted\" }."
   type        = map(string)

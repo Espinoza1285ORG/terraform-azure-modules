@@ -6,6 +6,7 @@
 mock_provider "azapi" {}
 
 variables {
+  location   = "eastus2"
   name       = "python-demo-app"
   cluster_id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-test-dev-eus2/providers/Microsoft.ContainerService/managedClusters/aks-test-dev-eus2"
 }
@@ -155,4 +156,13 @@ run "rejects_unknown_delete_policy" {
   }
 
   expect_failures = [var.delete_policy]
+}
+
+run "location_is_passed_through" {
+  command = plan
+
+  assert {
+    condition     = azapi_resource.this.location == "eastus2"
+    error_message = "location must be sent: Azure rejects a managed namespace without it."
+  }
 }

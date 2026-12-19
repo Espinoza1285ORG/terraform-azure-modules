@@ -19,6 +19,7 @@ resource "azapi_resource" "this" {
   type      = "Microsoft.ContainerService/managedClusters/managedNamespaces@2026-09-01"
   name      = var.name
   parent_id = var.cluster_id
+  location  = var.location
   tags      = local.tags
 
   body = {
