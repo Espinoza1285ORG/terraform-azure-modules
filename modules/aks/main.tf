@@ -50,19 +50,24 @@ resource "azurerm_kubernetes_cluster" "this" {
   sku_tier            = var.sku_tier
   kubernetes_version  = var.kubernetes_version
 
-  # --- Node pool: one pool for system components AND apps (cost choice;
-  #     production would add a separate user pool) ---
+  # --- Default node pool. With only_critical_addons_enabled it runs only
+  #     Kubernetes' own pods; apps then need a user pool (aks-node-pool module) ---
   default_node_pool {
     name                 = var.node_pool_name
     vm_size              = var.node_vm_size
     vnet_subnet_id       = var.vnet_subnet_id
     orchestrator_version = var.kubernetes_version
     os_disk_size_gb      = var.os_disk_size_gb
+    os_disk_type         = "Managed"
     zones                = var.zones
 
-    auto_scaling_enabled = true
-    min_count            = var.node_min_count
-    max_count            = var.node_max_count
+    # A fixed number of nodes (no autoscaler), so the cost never grows by itself.
+    auto_scaling_enabled = false
+    node_count           = var.node_count
+
+    # true adds the taint CriticalAddonsOnly=true:NoSchedule, which keeps app
+    # pods off this pool.
+    only_critical_addons_enabled = var.only_critical_addons_enabled
 
     # Changing settings such as vm_size rebuilds the pool through a temporary
     # pool with this name, instead of destroying the whole cluster.
@@ -150,10 +155,4 @@ resource "azurerm_kubernetes_cluster" "this" {
   }
 
   tags = local.tags
-
-  lifecycle {
-    # The autoscaler changes the node count itself; without this, every
-    # Terraform run would try to reset it.
-    ignore_changes = [default_node_pool[0].node_count]
-  }
 }

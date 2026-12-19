@@ -217,7 +217,7 @@ variable "api_server_authorized_ip_ranges" {
 # ---------------------------------------------------------------------------
 
 variable "node_pool_name" {
-  description = "Name of the (single) node pool, which runs both system components and apps."
+  description = "Name of the default node pool."
   type        = string
   default     = "system"
 
@@ -251,31 +251,21 @@ variable "os_disk_size_gb" {
   }
 }
 
-variable "node_min_count" {
-  description = "Fewest nodes the autoscaler keeps. 1 is cheapest but has no redundancy."
+variable "node_count" {
+  description = "Fixed number of nodes (there is no autoscaler). 1 is cheapest but has no redundancy."
   type        = number
   default     = 1
 
   validation {
-    condition     = var.node_min_count >= 1 && var.node_min_count <= 100 && floor(var.node_min_count) == var.node_min_count
-    error_message = "node_min_count must be a whole number from 1 to 100."
+    condition     = var.node_count >= 1 && var.node_count <= 100 && floor(var.node_count) == var.node_count
+    error_message = "node_count must be a whole number from 1 to 100."
   }
 }
 
-variable "node_max_count" {
-  description = "Most nodes the autoscaler may add. This caps the cost."
-  type        = number
-  default     = 2
-
-  validation {
-    condition     = var.node_max_count >= 1 && var.node_max_count <= 100 && floor(var.node_max_count) == var.node_max_count
-    error_message = "node_max_count must be a whole number from 1 to 100."
-  }
-
-  validation {
-    condition     = var.node_max_count >= var.node_min_count
-    error_message = "node_max_count must be greater than or equal to node_min_count."
-  }
+variable "only_critical_addons_enabled" {
+  description = "true = system pods only: adds the taint CriticalAddonsOnly=true:NoSchedule. Apps then need a user pool (aks-node-pool module), or they have nowhere to run."
+  type        = bool
+  default     = false
 }
 
 variable "zones" {
