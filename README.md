@@ -21,6 +21,7 @@ uses them to build the real dev and prod environments.
 | `aks-node-pool` | Extra node pool for apps. Regular machines only, no Spot |
 | `aks-managed-namespace` | Kubernetes namespace managed by Azure, with a CPU and memory quota |
 | `storage-account` | Storage account |
+| `helm-release` | One Helm chart installed in a Kubernetes cluster, with an exact chart version. Uses the `helm` provider instead of `azurerm` |
 
 ## Structure
 
@@ -39,7 +40,7 @@ Each module does one small job, so it can be tested and changed on its own.
 
 ## Technologies
 
-Terraform (CI uses 1.17.3), the `azurerm` and `azapi` providers, `terraform test`,
+Terraform (CI uses 1.17.3), the `azurerm`, `azapi` and `helm` providers, `terraform test`,
 TFLint, Trivy and GitHub Actions.
 
 ## Prerequisites and authentication
