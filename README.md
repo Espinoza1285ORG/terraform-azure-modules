@@ -18,7 +18,7 @@ uses them to build the real dev and prod environments.
 | `role-assignment` | One Azure role for one identity on one scope |
 | `acr` | Container registry |
 | `aks` | Kubernetes cluster with its system node pool |
-| `aks-node-pool` | Extra node pool for apps. Regular machines only, no Spot |
+| `aks-node-pool` | Extra node pool for apps. Regular machines only, no Spot. Optional labels and taints to choose which pods run there |
 | `aks-managed-namespace` | Kubernetes namespace managed by Azure, with a CPU and memory quota |
 | `storage-account` | Storage account |
 | `helm-release` | One Helm chart installed in a Kubernetes cluster, with an exact chart version. Uses the `helm` provider instead of `azurerm` |
