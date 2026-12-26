@@ -85,6 +85,33 @@ variable "kubernetes_version" {
   }
 }
 
+variable "node_labels" {
+  description = "Kubernetes labels on every node, e.g. { workload = \"observability\" }. Pods choose the pool with a matching nodeSelector."
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition = alltrue([
+      for k, v in var.node_labels :
+      can(regex("^([a-z0-9]([-a-z0-9.]*[a-z0-9])?/)?[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?$", k))
+      && can(regex("^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?$", v))
+      && !startswith(k, "kubernetes.azure.com/")
+    ])
+    error_message = "node_labels keys and values must be valid Kubernetes labels (letters, digits, -, _ and ., at most 63 characters), and keys can't use AKS's own kubernetes.azure.com/ prefix."
+  }
+}
+
+variable "node_taints" {
+  description = "Kubernetes taints on every node, as \"key=value:Effect\", e.g. [\"workload=observability:NoSchedule\"]. Only pods that tolerate the taint can run there."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for t in var.node_taints : can(regex("^[A-Za-z0-9]([-A-Za-z0-9_./]{0,251}[A-Za-z0-9])?(=[A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)?:(NoSchedule|PreferNoSchedule|NoExecute)$", t))])
+    error_message = "Each node_taints entry must look like key=value:Effect (or key:Effect), where Effect is NoSchedule, PreferNoSchedule or NoExecute."
+  }
+}
+
 variable "tags" {
   description = "Tags to apply to the node pool, e.g. { environment = \"dev\" }."
   type        = map(string)

@@ -28,6 +28,12 @@ resource "azurerm_kubernetes_cluster_node_pool" "this" {
   auto_scaling_enabled = false
   node_count           = var.node_count
 
+  # Labels let pods ASK for this pool (nodeSelector); taints keep pods OFF it
+  # unless they tolerate the taint. null when empty, so pools without them
+  # (like apppool) show no change.
+  node_labels = length(var.node_labels) > 0 ? var.node_labels : null
+  node_taints = length(var.node_taints) > 0 ? var.node_taints : null
+
   # Changing settings such as vm_size rebuilds the pool through a temporary
   # pool with this name, so the app keeps running meanwhile.
   temporary_name_for_rotation = "tmp${substr(var.name, 0, 9)}"

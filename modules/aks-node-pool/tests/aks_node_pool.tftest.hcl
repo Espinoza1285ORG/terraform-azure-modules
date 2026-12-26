@@ -43,6 +43,26 @@ run "defaults_are_applied" {
   }
 }
 
+run "labels_and_taints_are_passed_through" {
+  command = plan
+
+  variables {
+    name        = "obspool"
+    node_labels = { workload = "observability" }
+    node_taints = ["workload=observability:NoSchedule"]
+  }
+
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.this.node_labels["workload"] == "observability" && length(azurerm_kubernetes_cluster_node_pool.this.node_labels) == 1
+    error_message = "node_labels were not passed through."
+  }
+
+  assert {
+    condition     = length(azurerm_kubernetes_cluster_node_pool.this.node_taints) == 1 && azurerm_kubernetes_cluster_node_pool.this.node_taints[0] == "workload=observability:NoSchedule"
+    error_message = "node_taints were not passed through."
+  }
+}
+
 run "inputs_are_passed_through" {
   command = plan
 
@@ -163,4 +183,44 @@ run "rejects_patch_kubernetes_version" {
   }
 
   expect_failures = [var.kubernetes_version]
+}
+
+run "rejects_taint_without_effect" {
+  command = plan
+
+  variables {
+    node_taints = ["workload=observability"]
+  }
+
+  expect_failures = [var.node_taints]
+}
+
+run "rejects_unknown_taint_effect" {
+  command = plan
+
+  variables {
+    node_taints = ["workload=observability:Never"]
+  }
+
+  expect_failures = [var.node_taints]
+}
+
+run "rejects_invalid_label_value" {
+  command = plan
+
+  variables {
+    node_labels = { workload = "observability stack" }
+  }
+
+  expect_failures = [var.node_labels]
+}
+
+run "rejects_aks_reserved_label" {
+  command = plan
+
+  variables {
+    node_labels = { "kubernetes.azure.com/mode" = "user" }
+  }
+
+  expect_failures = [var.node_labels]
 }
